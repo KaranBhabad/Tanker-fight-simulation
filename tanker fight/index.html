@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crater Duel</title>
+<meta name="claude:search" content="Crater Duel is a two-player, turn-based artillery game for one screen, like Worms or Scorched Earth. Players take turns setting angle, power and weapon to lob shells across destructible terrain while wind pushes shots off course. Dusk-coloured canvas with two tanks; first to destroy the other wins.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap">
+<style>
+:root{--bg:#f3eefb;--ink:#201a33;--panel:#fff;--line:#d8cfee;--p1:#0e9f8e;--p2:#e0475b;--mut:#6d6488;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15112a;--ink:#f1ecff;--panel:#211a3f;--line:#3a3060;--p1:#2fd8c4;--p2:#ff6b7f;--mut:#a79ccb}}
+:root[data-theme="dark"]{--bg:#15112a;--ink:#f1ecff;--panel:#211a3f;--line:#3a3060;--p1:#2fd8c4;--p2:#ff6b7f;--mut:#a79ccb}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.4 "Chakra Petch",system-ui,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:880px;padding:10px}
+h1{font-size:22px;margin:4px 0 8px;letter-spacing:.5px}
+.hud{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin-bottom:8px}
+.pl{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:6px 10px;transition:border-color .2s}
+.pl.on{border-color:var(--c)}
+.pl b{color:var(--c)}
+.bar{height:8px;background:var(--line);border-radius:4px;margin-top:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c);width:100%;transition:width .5s}
+#wind{text-align:center;color:var(--mut);font-size:13px;min-width:90px}
+canvas{width:100%;display:block;border-radius:12px;border:2px solid var(--line);touch-action:none;background:#2a1f55}
+.ctl{margin-top:8px;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.ctl label{display:flex;flex-direction:column;font-size:13px;color:var(--mut)}
+.ctl label span b{color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--cur,var(--p1));height:28px}
+.wp{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cur,var(--p1));outline-offset:2px}
+.wp button{flex:1;min-width:90px}
+.wp button.sel{border-color:var(--cur);background:var(--cur);color:#10091f}
+.wp button:disabled{opacity:.4;cursor:not-allowed}
+#fire{grid-column:1/-1;background:var(--cur);color:#10091f;border-color:var(--cur);font-size:18px;padding:12px}
+#fire:disabled{opacity:.5}
+.help{color:var(--mut);font-size:12px;margin:8px 2px}
+#ov{position:fixed;inset:0;background:rgba(10,6,25,.75);display:none;align-items:center;justify-content:center;z-index:5}
+#ov div{background:var(--panel);border:3px solid var(--c,var(--line));border-radius:16px;padding:26px 30px;text-align:center;max-width:86%}
+#ov h2{margin:0 0 6px;font-size:28px;color:var(--c)}
+</style>
+</head>
+<body>
+<main>
+<h1>Crater Duel</h1>
+<div class="hud">
+ <div class="pl on" id="h0" style="--c:var(--p1)"><b>Player 1</b> <span id="t0"></span><div class="bar"><i id="b0" style="--c:var(--p1)"></i></div></div>
+ <div id="wind">Wind</div>
+ <div class="pl" id="h1" style="--c:var(--p2)"><b>Player 2</b> <span id="t1"></span><div class="bar"><i id="b1" style="--c:var(--p2)"></i></div></div>
+</div>
+<canvas id="cv" width="800" height="450"></canvas>
+<div class="ctl" id="ctl">
+ <label><span>Angle <b id="av">45</b>°</span><input type="range" id="ang" min="0" max="180" value="45"></label>
+ <label><span>Power <b id="pv">55</b></span><input type="range" id="pow" min="10" max="100" value="55"></label>
+ <div class="wp" id="wp">
+  <button data-w="n" class="sel">Shell</button>
+  <button data-w="b">Big bomb <span data-n="b"></span></button>
+  <button data-w="t">Triple <span data-n="t"></span></button>
+  <button data-w="c">Cluster <span data-n="c"></span></button>
+  <button data-w="o">Bouncer <span data-n="o"></span></button>
+  <button data-w="d">Digger <span data-n="d"></span></button>
+  <button data-w="u">Mega nuke <span data-n="u"></span></button>
+  <button data-w="h">Repair +30 <span data-n="h"></span></button>
+ </div>
+ <button id="fire">Fire</button>
+</div>
+<p class="help">Take turns on one screen. Set angle and power, then fire. Wind pushes shells and changes every turn. Craters reshape the ground. Cluster splits into five bomblets at the top of its arc. Bouncer skips along the ground three times. Digger drills down through the terrain. Mega nuke is huge but rare. Repair heals 30 HP and uses your turn. Keys: ←/→ angle, ↑/↓ power, 1–8 weapon, Space fire.</p>
+</main>
+<div id="ov"><div><h2 id="ovt"></h2><p id="ovs"></p><button id="again">Play again</button></div></div>
+<script>
+(function(){
+var W=800,H=450,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var $=function(i){return document.getElementById(i)};
+var h=new Float32Array(W),T,cur,wind,phase,shots,parts,shake,wait,msg,msgT,fx;
+var COL=['#2fd8c4','#ff6b7f'];
+var WP={n:{r:28,d:36},b:{r:55,d:60},t:{r:22,d:26},k:{r:18,d:18},c:{r:18,d:18},o:{r:30,d:38},d:{r:22,d:16},u:{r:95,d:80}};
+var KW={2:'b',3:'t',4:'c',5:'o',6:'d',7:'u',8:'h'};
+function rnd(a,b){return a+Math.random()*(b-a)}
+function gen(){
+ var p=[rnd(0,6),rnd(0,6),rnd(0,6)],a=rnd(30,50);
+ for(var x=0;x<W;x++){
+  var y=300+a*Math.sin(x*.007+p[0])+26*Math.sin(x*.019+p[1])+11*Math.sin(x*.05+p[2]);
+  h[x]=Math.max(170,Math.min(H-50,y));
+ }
+}
+function reset(){
+ gen();
+ T=[0,1].map(function(i){var x=i?rnd(680,760):rnd(40,120);return{x:Math.round(x),y:0,hp:100,ang:i?135:45,pow:55,w:'n',ammo:{b:2,t:2,c:2,o:2,d:2,u:1,h:1}}});
+ T.forEach(function(t){t.y=h[t.x]});
+ cur=0;shots=[];parts=[];shake=0;msg='';msgT=0;
+ $('ov').style.display='none';
+ newTurn(true);
+}
+function newTurn(first){
+ if(!first)cur=1-cur;
+ wind=Math.round(rnd(-10,10));phase='aim';
+ var t=T[cur];
+ $('ang').value=t.ang;$('pow').value=t.pow;syncUI();
+ document.documentElement.style.setProperty('--cur',COL[cur]);
+ [0,1].forEach(function(i){$('h'+i).classList.toggle('on',i===cur)});
+ $('wind').textContent='Wind '+(wind===0?'calm':(wind<0?'◀ ':'')+Math.abs(wind)+(wind>0?' ▶':''));
+ setMsg('Player '+(cur+1)+'’s turn');
+ lock(false);
+}
+function setMsg(m){msg=m;msgT=120}
+function lock(v){$('fire').disabled=v;['ang','pow'].forEach(function(i){$(i).disabled=v});
+ document.querySelectorAll('#wp button').forEach(function(b){var w=b.dataset.w;b.disabled=v||(w!=='n'&&T[cur].ammo[w]<=0)})}
+function syncUI(){
+ var t=T[cur];
+ $('av').textContent=t.ang;$('pv').textContent=t.pow;
+ document.querySelectorAll('[data-n]').forEach(function(s){s.textContent='×'+t.ammo[s.dataset.n]});
+ document.querySelectorAll('#wp button').forEach(function(b){b.classList.toggle('sel',b.dataset.w===t.w);
+  var w=b.dataset.w;if(phase==='aim')b.disabled=(w!=='n'&&t.ammo[w]<=0)});
+ [0,1].forEach(function(i){$('b'+i).style.width=T[i].hp+'%';$('t'+i).textContent=T[i].hp+' HP'});
+}
+$('ang').oninput=function(){T[cur].ang=+this.value;syncUI()};
+$('pow').oninput=function(){T[cur].pow=+this.value;syncUI()};
+document.querySelectorAll('#wp button').forEach(function(b){b.onclick=function(){if(phase!=='aim')return;T[cur].w=b.dataset.w;syncUI()}});
+$('fire').onclick=fire;
+$('again').onclick=reset;
+document.addEventListener('keydown',function(e){
+ if(phase!=='aim')return;var t=T[cur],k=e.key;
+ if(k==='ArrowLeft')t.ang=Math.max(0,t.ang-1);
+ else if(k==='ArrowRight')t.ang=Math.min(180,t.ang+1);
+ else if(k==='ArrowUp')t.pow=Math.min(100,t.pow+1);
+ else if(k==='ArrowDown')t.pow=Math.max(10,t.pow-1);
+ else if(k==='1')t.w='n';
+ else if(KW[k]&&t.ammo[KW[k]]>0)t.w=KW[k];
+ else if(k===' '||k==='Enter'){if(document.activeElement.tagName!=='BUTTON'){e.preventDefault();fire()}return}
+ else return;
+ e.preventDefault();$('ang').value=t.ang;$('pow').value=t.pow;syncUI();
+});
+function fire(){
+ if(phase!=='aim')return;
+ var t=T[cur],w=t.w;
+ if(w!=='n'){t.ammo[w]--;}
+ if(w==='h'){t.hp=Math.min(100,t.hp+30);parts.push({txt:'+30',x:t.x,y:t.y-30,vx:0,vy:-.7,l:60,c:COL[cur]});if(t.ammo.h<=0)t.w='n';phase='fly';wait=0;lock(true);syncUI();return}
+ var angs=w==='t'?[-7,0,7]:[0];
+ angs.forEach(function(d){
+  var a=(t.ang+d)*Math.PI/180,v=t.pow*.09;
+  shots.push({x:t.x+Math.cos(a)*22,y:t.y-12-Math.sin(a)*22,vx:Math.cos(a)*v,vy:-Math.sin(a)*v,w:w,age:0,bn:0,dead:false,trail:[]});
+ });
+ if(t.w!=='n'&&t.ammo[t.w]<=0)t.w='n';
+ phase='fly';wait=0;lock(true);syncUI();
+}
+function explode(x,y,w){
+ var r=WP[w].r,dmg=WP[w].d;
+ for(var i=Math.max(0,Math.floor(x-r));i<=Math.min(W-1,Math.ceil(x+r));i++){
+  var dx=i-x,dy=Math.sqrt(Math.max(0,r*r-dx*dx)),b=y+dy;
+  if(b>h[i])h[i]=Math.min(H-8,b);
+ }
+ for(var k=0;k<r*1.4;k++){var a=rnd(0,6.28),s=rnd(.5,4);parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,l:rnd(25,55),c:['#ffd166','#ff8a3d','#ff4d4d','#fff3c4'][k%4]})}
+ shake=Math.max(shake,r/5);
+ T.forEach(function(t,i){
+  var d=Math.hypot(t.x-x,t.y-8-y);
+  if(d<r+14){var dm=Math.round(dmg*(1-d/(r+14)));if(dm>0){t.hp=Math.max(0,t.hp-dm);parts.push({txt:'-'+dm,x:t.x,y:t.y-30,vx:0,vy:-.7,l:60,c:COL[i]})}}
+ });
+ syncUI();
+}
+function step(){
+ for(var s=0;s<2;s++)shots.forEach(function(p){
+  if(p.dead)return;
+  var pv=p.vy;p.vx+=wind*.0015;p.vy+=.12;p.x+=p.vx;p.y+=p.vy;p.age++;
+  if(p.w==='c'&&p.age>3&&pv<=0&&p.vy>0){p.dead=true;for(var q=0;q<5;q++)shots.push({x:p.x,y:p.y,vx:p.vx+(q-2)*.9,vy:p.vy+rnd(-.3,.3),w:'k',age:0,bn:0,dead:false,trail:[]});shake=Math.max(shake,2);return}
+  if(p.age%2===0){p.trail.push([p.x,p.y]);if(p.trail.length>14)p.trail.shift()}
+  if(p.x<-40||p.x>W+40||p.y>H+40){p.dead=true;return}
+  var hit=false,gnd=false,ew=p.w==='c'?'k':p.w;
+  if(p.x>=0&&p.x<W&&p.y>=h[Math.floor(p.x)]){hit=true;gnd=true}
+  T.forEach(function(t){if((p.age>10||t!==T[cur])&&Math.hypot(t.x-p.x,t.y-8-p.y)<13){hit=true;gnd=false}});
+  if(!hit)return;
+  if(gnd&&p.w==='o'&&p.bn<3){p.bn++;p.y=h[Math.floor(p.x)]-3;p.vy=-Math.abs(p.vy)*.75;p.vx*=.85;shake=Math.max(shake,1.5);for(var j=0;j<8;j++)parts.push({x:p.x,y:p.y,vx:rnd(-1.5,1.5),vy:rnd(-2,0),l:20,c:'#f0b46a'});return}
+  p.dead=true;
+  if(gnd&&p.w==='d'){for(var m=0;m<3;m++)explode(p.x,p.y+m*22,'d')}
+  else explode(p.x,p.y,ew)
+ });
+ shots=shots.filter(function(p){return !p.dead||false});
+}
+function settle(){
+ var moving=false;
+ T.forEach(function(t){var g=h[t.x];if(t.y<g-.5){t.y=Math.min(g,t.y+2);moving=true}else t.y=g});
+ return !moving;
+}
+function loop(){
+ if(phase==='fly'){
+  step();
+  if(!shots.length){
+   if(settle()&&!parts.some(function(p){return p.l>0&&!p.txt&&p.vy!==undefined&&p.l>15})){
+    wait++;
+    if(wait>25){
+     var d0=T[0].hp<=0,d1=T[1].hp<=0;
+     if(d0||d1)end(d0&&d1?-1:(d0?1:0));else newTurn();
+    }
+   }
+  }
+ } else settle();
+ draw();requestAnimationFrame(loop);
+}
+function end(w){
+ phase='over';lock(true);
+ $('ov').style.display='flex';
+ $('ov').firstChild.style.setProperty('--c',w<0?'var(--ink)':COL[w]);
+ $('ovt').textContent=w<0?'Draw!':'Player '+(w+1)+' wins!';
+ $('ovs').textContent=w<0?'You flattened each other.':'Direct and decisive. Ready for a rematch?';
+}
+function draw(){
+ ctx.save();
+ if(shake>.2){ctx.translate(rnd(-shake,shake),rnd(-shake,shake));shake*=.9}
+ var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2a1f55');g.addColorStop(.6,'#c2506b');g.addColorStop(1,'#ffb26b');
+ ctx.fillStyle=g;ctx.fillRect(-10,-10,W+20,H+20);
+ ctx.fillStyle='#ffe9b8';ctx.beginPath();ctx.arc(400,300,40,0,6.3);ctx.globalAlpha=.25;ctx.fill();ctx.globalAlpha=1;
+ ctx.beginPath();ctx.moveTo(0,H);for(var x=0;x<W;x++)ctx.lineTo(x,h[x]);ctx.lineTo(W,H);ctx.closePath();
+ var tg=ctx.createLinearGradient(0,150,0,H);tg.addColorStop(0,'#6b4a3a');tg.addColorStop(1,'#2b1c2a');ctx.fillStyle=tg;ctx.fill();
+ ctx.strokeStyle='#f0b46a';ctx.lineWidth=3;ctx.beginPath();for(var x2=0;x2<W;x2+=2){x2?ctx.lineTo(x2,h[x2]):ctx.moveTo(0,h[0])}ctx.stroke();
+ T.forEach(function(t,i){
+  if(t.hp<=0)return;
+  var a=t.ang*Math.PI/180,bx=t.x,by=t.y-9;
+  ctx.strokeStyle='#1b1230';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(bx,by-3);ctx.lineTo(bx+Math.cos(a)*20,by-3-Math.sin(a)*20);ctx.stroke();
+  ctx.fillStyle=COL[i];ctx.beginPath();ctx.arc(bx,by-2,9,Math.PI,0);ctx.fill();
+  ctx.fillRect(bx-13,by-1,26,9);ctx.fillStyle='#1b1230';ctx.fillRect(bx-13,by+6,26,3);
+  if(i===cur&&phase==='aim'){var o=Math.sin(Date.now()/200)*3;ctx.fillStyle=COL[i];ctx.beginPath();ctx.moveTo(bx,by-36+o);ctx.lineTo(bx-7,by-47+o);ctx.lineTo(bx+7,by-47+o);ctx.fill()}
+ });
+ shots.forEach(function(p){
+  ctx.strokeStyle='rgba(255,240,200,.6)';ctx.lineWidth=2;ctx.beginPath();p.trail.forEach(function(q,j){j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});ctx.stroke();
+  ctx.fillStyle='#fff3c4';ctx.beginPath();ctx.arc(p.x,p.y,p.w==='b'?5:3.5,0,6.3);ctx.fill();
+ });
+ parts.forEach(function(p){
+  p.x+=p.vx;p.y+=p.vy;if(!p.txt)p.vy+=.08;p.l--;
+  if(p.txt){ctx.globalAlpha=Math.min(1,p.l/30);ctx.fillStyle=p.c;ctx.font='700 20px "Chakra Petch",sans-serif';ctx.textAlign='center';ctx.fillText(p.txt,p.x,p.y);ctx.globalAlpha=1}
+  else{ctx.globalAlpha=Math.max(0,p.l/40);ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,3,3);ctx.globalAlpha=1}
+ });
+ parts=parts.filter(function(p){return p.l>0});
+ if(msgT>0){msgT--;ctx.globalAlpha=Math.min(1,msgT/30);ctx.fillStyle='#fff';ctx.font='700 22px "Chakra Petch",sans-serif';ctx.textAlign='center';ctx.fillText(msg,W/2,40);ctx.globalAlpha=1}
+ ctx.restore();
+}
+reset();loop();
+})();
+</script>
+</body>
+</html>
